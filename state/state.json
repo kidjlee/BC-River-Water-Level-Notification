@@ -1,5 +1,5 @@
 {
-  "08MH001": "GET_READY",
+  "08MH001": "GO",
   "08MF005": "GO",
   "08HA011": "BLOWN_OUT",
   "08GA022": "BLOWN_OUT",
