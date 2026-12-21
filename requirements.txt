@@ -1,5 +1,7 @@
 requests==2.34.2
 PyYAML==6.0.5
-numpy==2.5.5
+# Newest NumPy that still installs on Python 3.11, which CI and the
+# scheduled workflows use. 2.5+ requires Python 3.12.
+numpy==2.4.6
 beautifulsoup4==4.15.0
 lxml==6.2.1
