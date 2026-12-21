@@ -3,16 +3,16 @@
     "band": [
       180.0,
       260.0,
-      400.0
+      410.0
     ],
-    "band_width": 220.0,
-    "intra_day_swing": 21.833,
+    "band_width": 230.0,
+    "intra_day_swing": 14.333,
     "median": 216.5,
     "month_max": 1140.0,
     "month_min": 109.0,
     "note": "band sits inside a normally-varying gauge",
     "p10": 156.0,
-    "p90": 440.0,
+    "p90": 441.1,
     "quality": "OK"
   },
   "08GA022": {
@@ -22,29 +22,29 @@
       2.81
     ],
     "band_width": 0.98,
-    "intra_day_swing": 0.626,
-    "median": 2.074,
-    "month_max": 6.179,
+    "intra_day_swing": 0.216,
+    "median": 2.084,
+    "month_max": 6.14,
     "month_min": 1.593,
     "note": "band sits inside a normally-varying gauge",
     "p10": 1.705,
-    "p90": 3.068,
+    "p90": 3.075,
     "quality": "OK"
   },
   "08GA031": {
     "band": [
       0.91,
-      1.25,
-      2.0
+      1.21,
+      1.6
     ],
-    "band_width": 1.09,
-    "intra_day_swing": 0.716,
-    "median": 1.174,
+    "band_width": 0.69,
+    "intra_day_swing": 0.337,
+    "median": 1.145,
     "month_max": 3.051,
     "month_min": 0.605,
     "note": "band sits inside a normally-varying gauge",
-    "p10": 0.813,
-    "p90": 2.376,
+    "p10": 0.82,
+    "p90": 1.792,
     "quality": "OK"
   },
   "08GA043": {
@@ -54,189 +54,189 @@
       0.93
     ],
     "band_width": 0.2,
-    "intra_day_swing": 0.148,
-    "median": 0.752,
-    "month_max": 3.272,
-    "month_min": 0.71,
+    "intra_day_swing": 0.075,
+    "median": 0.754,
+    "month_max": 3.282,
+    "month_min": 0.712,
     "note": "band sits inside a normally-varying gauge",
-    "p10": 0.722,
-    "p90": 1.01,
+    "p10": 0.723,
+    "p90": 1.016,
     "quality": "OK"
   },
   "08GA075": {
     "band": [
-      1.33,
-      1.58,
-      1.98
+      1.35,
+      1.59,
+      1.97
     ],
-    "band_width": 0.65,
-    "intra_day_swing": 0.41,
-    "median": 1.472,
-    "month_max": 4.277,
-    "month_min": 1.106,
+    "band_width": 0.62,
+    "intra_day_swing": 0.207,
+    "median": 1.486,
+    "month_max": 4.334,
+    "month_min": 1.125,
     "note": "band sits inside a normally-varying gauge",
-    "p10": 1.214,
-    "p90": 2.1,
+    "p10": 1.225,
+    "p90": 2.11,
     "quality": "OK"
   },
   "08HA011": {
     "band": [
-      1.01,
+      1.03,
       1.45,
-      1.93
+      1.96
     ],
-    "band_width": 0.92,
-    "intra_day_swing": 0.117,
-    "median": 1.325,
-    "month_max": 3.254,
+    "band_width": 0.93,
+    "intra_day_swing": 0.107,
+    "median": 1.339,
+    "month_max": 3.264,
     "month_min": 0.467,
     "note": "band sits inside a normally-varying gauge",
     "p10": 0.554,
-    "p90": 2.046,
+    "p90": 2.067,
     "quality": "OK"
   },
   "08MF005": {
     "band": [
       1010.0,
-      1330.0,
+      1340.0,
       1760.0
     ],
     "band_width": 750.0,
-    "intra_day_swing": 81.667,
+    "intra_day_swing": 63.0,
     "median": 1240.0,
     "month_max": 2830.0,
     "month_min": 394.0,
     "note": "band sits inside a normally-varying gauge",
-    "p10": 717.5,
-    "p90": 1905.0,
+    "p10": 715.0,
+    "p90": 1911.0,
     "quality": "OK"
   },
   "08MF062": {
     "band": [
       1.96,
       2.02,
-      2.12
+      2.13
     ],
-    "band_width": 0.16,
-    "intra_day_swing": 0.025,
-    "median": 2.093,
-    "month_max": 2.882,
-    "month_min": 1.839,
+    "band_width": 0.17,
+    "intra_day_swing": 0.013,
+    "median": 2.006,
+    "month_max": 3.668,
+    "month_min": 1.815,
     "note": "band sits inside a normally-varying gauge",
-    "p10": 1.841,
-    "p90": 2.537,
+    "p10": 1.908,
+    "p90": 2.161,
     "quality": "OK"
   },
   "08MG001": {
     "band": [
       9.23,
-      9.53,
-      10.0
+      9.54,
+      9.98
     ],
-    "band_width": 0.77,
-    "intra_day_swing": 0.309,
-    "median": 9.423,
-    "month_max": 11.411,
-    "month_min": 8.931,
+    "band_width": 0.75,
+    "intra_day_swing": 0.276,
+    "median": 9.43,
+    "month_max": 11.487,
+    "month_min": 8.93,
     "note": "band sits inside a normally-varying gauge",
-    "p10": 9.1,
-    "p90": 10.121,
+    "p10": 9.099,
+    "p90": 10.122,
     "quality": "OK"
   },
   "08MG014": {
     "band": [
-      6.42,
-      6.71,
-      7.51
+      6.39,
+      6.56,
+      6.88
     ],
-    "band_width": 1.09,
-    "intra_day_swing": 0.115,
-    "median": 6.6,
-    "month_max": 7.863,
+    "band_width": 0.49,
+    "intra_day_swing": 0.104,
+    "median": 6.516,
+    "month_max": 7.546,
     "month_min": 6.164,
     "note": "band sits inside a normally-varying gauge",
     "p10": 6.29,
-    "p90": 7.54,
+    "p90": 7.172,
     "quality": "OK"
   },
   "08MH001": {
     "band": [
-      1.89,
-      2.19,
+      1.9,
+      2.2,
       2.37
     ],
-    "band_width": 0.48,
-    "intra_day_swing": 0.081,
-    "median": 2.103,
-    "month_max": 2.88,
-    "month_min": 1.79,
+    "band_width": 0.47,
+    "intra_day_swing": 0.054,
+    "median": 2.128,
+    "month_max": 3.159,
+    "month_min": 1.472,
     "note": "band sits inside a normally-varying gauge",
-    "p10": 1.858,
-    "p90": 2.716,
+    "p10": 1.815,
+    "p90": 2.384,
     "quality": "OK"
   },
   "08MH002": {
     "band": [
-      8.01,
+      8.02,
       8.15,
-      8.58
+      8.61
     ],
-    "band_width": 0.57,
-    "intra_day_swing": 0.143,
+    "band_width": 0.59,
+    "intra_day_swing": 0.332,
     "median": 8.104,
-    "month_max": 9.187,
-    "month_min": 7.899,
+    "month_max": 9.205,
+    "month_min": 7.9,
     "note": "band sits inside a normally-varying gauge",
-    "p10": 7.984,
-    "p90": 8.82,
+    "p10": 7.983,
+    "p90": 8.827,
     "quality": "OK"
   },
   "08MH005": {
     "band": [
       0.78,
       0.86,
-      1.07
+      1.06
     ],
-    "band_width": 0.29,
-    "intra_day_swing": 0.096,
-    "median": 0.815,
-    "month_max": 2.456,
-    "month_min": 0.708,
+    "band_width": 0.28,
+    "intra_day_swing": 0.071,
+    "median": 0.817,
+    "month_max": 2.457,
+    "month_min": 0.741,
     "note": "band sits inside a normally-varying gauge",
-    "p10": 0.772,
+    "p10": 0.774,
     "p90": 1.204,
     "quality": "OK"
   },
   "08MH029": {
     "band": [
-      1.59,
-      2.25,
+      1.63,
+      2.28,
       2.65
     ],
-    "band_width": 1.06,
-    "intra_day_swing": 0.186,
-    "median": 2.087,
-    "month_max": 3.92,
-    "month_min": 1.324,
+    "band_width": 1.02,
+    "intra_day_swing": 0.123,
+    "median": 2.055,
+    "month_max": 3.962,
+    "month_min": 1.354,
     "note": "band sits inside a normally-varying gauge",
-    "p10": 1.33,
-    "p90": 2.813,
+    "p10": 1.354,
+    "p90": 2.779,
     "quality": "OK"
   },
   "08MH035": {
     "band": [
-      3.27,
-      3.44,
-      3.77
+      3.26,
+      3.41,
+      3.53
     ],
-    "band_width": 0.5,
-    "intra_day_swing": 1.713,
-    "median": 3.398,
-    "month_max": 4.027,
+    "band_width": 0.27,
+    "intra_day_swing": 1.552,
+    "median": 3.321,
+    "month_max": 3.737,
     "month_min": 2.961,
-    "note": "intra-day swing 1.71 is over half the month's whole 1.07 range (tidal)",
-    "p10": 3.186,
-    "p90": 3.865,
+    "note": "intra-day swing 1.55 is over half the month's whole 0.78 range (tidal)",
+    "p10": 3.172,
+    "p90": 3.643,
     "quality": "TIDAL"
   },
   "08MH076": {
@@ -246,45 +246,45 @@
       1.31
     ],
     "band_width": 0.27,
-    "intra_day_swing": 0.213,
+    "intra_day_swing": 0.219,
     "median": 1.125,
-    "month_max": 2.062,
+    "month_max": 2.065,
     "month_min": 0.914,
     "note": "band sits inside a normally-varying gauge",
-    "p10": 0.99,
-    "p90": 1.339,
+    "p10": 0.989,
+    "p90": 1.354,
     "quality": "OK"
   },
   "08MH147": {
     "band": [
       1.96,
       2.25,
-      2.85
+      2.9
     ],
-    "band_width": 0.89,
-    "intra_day_swing": 0.527,
-    "median": 2.159,
-    "month_max": 6.643,
+    "band_width": 0.94,
+    "intra_day_swing": 0.27,
+    "median": 2.162,
+    "month_max": 7.184,
     "month_min": 1.788,
     "note": "band sits inside a normally-varying gauge",
-    "p10": 1.847,
-    "p90": 3.102,
+    "p10": 1.846,
+    "p90": 3.105,
     "quality": "OK"
   },
   "08MH155": {
     "band": [
-      0.89,
-      1.34,
-      2.04
+      1.17,
+      1.5,
+      1.86
     ],
-    "band_width": 1.15,
-    "intra_day_swing": 0.639,
-    "median": 1.171,
-    "month_max": 4.67,
-    "month_min": 0.884,
+    "band_width": 0.69,
+    "intra_day_swing": 0.535,
+    "median": 1.371,
+    "month_max": 2.986,
+    "month_min": 0.887,
     "note": "band sits inside a normally-varying gauge",
-    "p10": 0.888,
-    "p90": 2.423,
+    "p10": 0.999,
+    "p90": 1.925,
     "quality": "OK"
   }
 }
