@@ -17,9 +17,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from src.wateroffice import PARAM, URL, UA          # noqa: E402
+import requests  # noqa: E402
 
-import requests                                      # noqa: E402
+from src.wateroffice import PARAM, UA, URL  # noqa: E402
 
 
 def readings(station: str, metric: str, start: dt.date, end: dt.date):

@@ -8,11 +8,23 @@ Run:
 
 Config: config/rivers.yaml. Channels: env vars (see src/notify.py). Meant to
 run on a schedule (cron / GitHub Actions).
+
+Paths are anchored to the repo root, so the command works from any working
+directory. Override them with RIVERS_CONFIG, DASHBOARD_OUT, ACTUALS_FILE,
+or STATE_FILE when you do not want to touch the repo copies (tests do this).
+
+Exit status:
+    0  dashboard written, and fewer than half the rivers are NO_DATA
+    1  no rivers configured
+    2  majority of rivers are NO_DATA (outage). The dashboard file is still
+       written, but callers should not treat the run as success or publish it.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import logging
+import os
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -20,13 +32,25 @@ from pathlib import Path
 import yaml
 
 from . import analyze, dashboard, notify, state
-from .analyze import BC_TZ
+from .analyze import BC_TZ, Assessment
 from .sources import StationData, fetch_station
 from .weather import RainOutlook, fetch_rain
 
-CONFIG = Path("config/rivers.yaml")
-DASHBOARD_OUT = Path("docs/index.html")
-ACTUALS_FILE = Path("data/actuals_daily.json")
+log = logging.getLogger("rivercheck")
+
+_ROOT = Path(__file__).resolve().parents[1]
+CONFIG = Path(os.getenv("RIVERS_CONFIG", str(_ROOT / "config" / "rivers.yaml")))
+DASHBOARD_OUT = Path(os.getenv("DASHBOARD_OUT", str(_ROOT / "docs" / "index.html")))
+ACTUALS_FILE = Path(os.getenv("ACTUALS_FILE", str(_ROOT / "data" / "actuals_daily.json")))
+
+
+def _configure_logging() -> None:
+    level = os.getenv("LOG_LEVEL", "INFO").upper()
+    logging.basicConfig(
+        level=getattr(logging, level, logging.INFO),
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+        datefmt="%Y-%m-%dT%H:%M:%S",
+    )
 
 
 def _load_json(path: Path) -> dict:
@@ -41,12 +65,27 @@ def load_config() -> dict:
         return yaml.safe_load(f)
 
 
+def majority_no_data(assessments: list[Assessment]) -> bool:
+    """True when more than half the rivers have nothing we can judge.
+
+    One stale gauge is normal. Most of the list going NO_DATA means the
+    sources are down, and a green CI check would hide that.
+    """
+    if not assessments:
+        return False
+    no_data = sum(1 for a in assessments if a.verdict == "NO_DATA")
+    return no_data * 2 > len(assessments)
+
+
 def check_river_live(river: dict, defaults: dict):
     try:
         data = fetch_station(river["station"], prov=river.get("prov", "BC"))
-    except Exception as e:
-        print(f"[warn] {river['name']}: level fetch failed: {e}")
-        data = StationData(station=river["station"])
+    except Exception as exc:
+        log.warning(
+            "level_fetch_failed river=%s station=%s error=%s",
+            river["name"], river["station"], exc,
+        )
+        data = StationData(station=river["station"], source="error")
     rain: RainOutlook | None = None
     if river.get("lat") is not None and river.get("lon") is not None:
         rain = fetch_rain(river["lat"], river["lon"])
@@ -60,10 +99,23 @@ def check_river_demo(river: dict, defaults: dict):
     return analyze.assess(river, data, rain, defaults), data, rain
 
 
+def _record_alerts(assessments: list[Assessment], to_alert: list[Assessment], sent_ok: bool) -> None:
+    if to_alert and not sent_ok:
+        stations = ",".join(a.station for a in to_alert)
+        log.error(
+            "notify_not_recorded stations=%s reason=all_channels_failed; next run will retry",
+            stations,
+        )
+        state.save(assessments, unsent={a.station for a in to_alert})
+        return
+    state.save(assessments)
+
+
 def main(argv=None) -> int:
+    _configure_logging()
     parser = argparse.ArgumentParser(description="Check BC salmon river levels.")
     parser.add_argument("--demo", action="store_true", help="use synthetic data (offline)")
-    parser.add_argument("--no-notify", action="store_true", help="don't send alerts")
+    parser.add_argument("--no-notify", action="store_true", help="don't send alerts or update alert state")
     parser.add_argument("--force-notify", action="store_true", help="alert all alertable, ignore state")
     args = parser.parse_args(argv)
 
@@ -71,14 +123,17 @@ def main(argv=None) -> int:
     defaults = cfg.get("defaults", {})
     rivers = cfg.get("rivers", [])
     if not rivers:
-        print("No rivers configured in config/rivers.yaml")
+        log.error("no rivers configured in %s", CONFIG)
         return 1
 
     check = check_river_demo if args.demo else check_river_live
     results = []
     for river in rivers:
         a, data, rain = check(river, defaults)
-        print(f"{a.emoji} {a.river}: {a.verdict} — {a.headline}")
+        log.info(
+            "river_checked river=%s station=%s verdict=%s source=%s headline=%s",
+            a.river, a.station, a.verdict, data.source, a.headline,
+        )
         results.append((a, data, rain))
 
     assessments = [a for a, _, _ in results]
@@ -118,9 +173,14 @@ def main(argv=None) -> int:
 
     DASHBOARD_OUT.parent.mkdir(parents=True, exist_ok=True)
     DASHBOARD_OUT.write_text(dashboard.render(results, generated, actuals))
-    print(f"[dashboard] wrote {DASHBOARD_OUT}")
+    log.info("dashboard_written path=%s", DASHBOARD_OUT)
 
-    if not args.no_notify:
+    if args.no_notify:
+        # Regulations refresh and bootstrap call --no-notify. Saving state
+        # here would record a GO we never sent, and the next real run would
+        # stay quiet. Leave the alert file untouched.
+        log.info("notify_skipped reason=no-notify; alert state left unchanged")
+    else:
         previous = {} if args.force_notify else state.load()
         to_alert = ([a for a in assessments if a.is_alertable] if args.force_notify
                     else state.newly_alertable(assessments, previous))
@@ -128,8 +188,22 @@ def main(argv=None) -> int:
         notify_stations = {r["station"] for r in rivers if r.get("notify")}
         if notify_stations:
             to_alert = [a for a in to_alert if a.station in notify_stations]
-        notify.send(to_alert) if to_alert else print("[notify] nothing new to alert on")
-    state.save(assessments)
+        if to_alert:
+            sent_ok = notify.send(to_alert)
+            _record_alerts(assessments, to_alert, sent_ok)
+        else:
+            log.info("notify_skipped reason=nothing-new")
+            state.save(assessments)
+
+    no_data = sum(1 for a in assessments if a.verdict == "NO_DATA")
+    log.info("run_summary total=%s no_data=%s ok=%s", len(assessments), no_data, len(assessments) - no_data)
+    if not args.demo and majority_no_data(assessments):
+        log.error(
+            "run_failed reason=majority_no_data no_data=%s total=%s; "
+            "dashboard was written but this run is not a success",
+            no_data, len(assessments),
+        )
+        return 2
     return 0
 
 

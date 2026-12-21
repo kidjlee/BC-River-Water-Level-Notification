@@ -11,7 +11,7 @@ import datetime as dt
 import json
 from pathlib import Path
 
-_PATH = Path("config/regulations.json")
+_PATH = Path(__file__).resolve().parents[1] / "config" / "regulations.json"
 
 
 def load(path: Path | None = None) -> dict:
@@ -31,7 +31,7 @@ def in_window(window, on: dt.date) -> bool:
     start = (sm, sd)
     today = (on.month, on.day)
     if em is None:
-        return True          # in force from its start date until revoked
+        return today >= start   # open from the start date until revoked
     end = (em, ed)
     if start <= end:
         return start <= today <= end

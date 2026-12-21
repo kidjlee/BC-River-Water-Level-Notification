@@ -28,9 +28,10 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
-from calibrate_thresholds import MIN_MONTH_SAMPLES, history   # noqa: E402
-from src.sources import fetch_station          # noqa: E402
-from src.analyze import BC_TZ                   # noqa: E402
+from calibrate_thresholds import MIN_MONTH_SAMPLES, history  # noqa: E402
+
+from src.analyze import BC_TZ  # noqa: E402
+from src.sources import fetch_station  # noqa: E402
 
 CONFIG = ROOT / "config/rivers.yaml"
 MONTHLY = ROOT / "config/thresholds_monthly.json"

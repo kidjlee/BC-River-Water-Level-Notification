@@ -1,4 +1,4 @@
-"""Offline tests for the analysis + forecast pipeline (no network).
+"""Offline tests for the analysis pipeline (no network).
 
 Run: python -m pytest tests/  (or: python tests/test_pipeline.py)
 """
@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src import analyze, forecast, demo
+from src import analyze, demo
 from src.sources import Reading, StationData
 from src.weather import RainOutlook
 
@@ -49,15 +49,18 @@ def test_flow_metric():
     print("flow metric: OK")
 
 
-def test_forecast_beats_baseline():
-    """Model trained on synthetic rain-driven history should beat persistence."""
-    river = dict(station="TESTF", metric="level", good_low=1.0, good_high=2.0, blown_out=2.8)
-    doys, values, rain = demo.historical(river, days=1200)
-    models = forecast.train_from_daily(doys, values, rain)
-    assert models, "no models trained"
-    for k, m in models.items():
-        assert m.skill > 0, f"horizon {k} skill={m.skill} not > 0"
-    print(f"forecast skill (beats baseline): {[ (k, m.skill) for k,m in sorted(models.items()) ]}")
+def test_missing_rain_does_not_claim_a_forecast():
+    river = dict(name="R", station="T", metric="level", good_low=1.2, good_high=2.1, blown_out=2.6)
+    missing = analyze.assess(river, _make([1.5] * 48), None, DEFAULTS)
+    assert "Forecast unavailable" not in missing.outlook
+    assert "Rain outlook unavailable" in missing.outlook
+    failed = RainOutlook(0.0, 0.0, [], available=False)
+    also = analyze.assess(river, _make([1.5] * 48), failed, DEFAULTS)
+    assert "Rain outlook unavailable" in also.outlook
+    ok = RainOutlook(5.0, 12.0, [5, 4, 3], available=True)
+    present = analyze.assess(river, _make([1.5] * 48), ok, DEFAULTS)
+    assert "Next 3 days" in present.outlook
+    print("rain outlook copy: OK")
 
 
 def test_best_time_snow_only():

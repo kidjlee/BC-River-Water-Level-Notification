@@ -1,0 +1,14 @@
+target-version = "py311"
+line-length = 100
+
+[lint]
+# Pyflakes, pycodestyle, and isort. These catch broken imports and undefined
+# names. Broader style rules are left off so the maintenance scripts are not
+# rewritten for their own sake.
+select = ["E", "F", "I"]
+ignore = ["E501"]
+
+[lint.per-file-ignores]
+# CLI tools insert the repo root on sys.path, then import the package.
+"tools/*.py" = ["E402"]
+"tests/*.py" = ["E402"]

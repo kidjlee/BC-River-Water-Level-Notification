@@ -10,11 +10,12 @@ from __future__ import annotations
 import html
 import json
 from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlsplit
 
 from . import regulations as regs
-from .analyze import Assessment, BC_TZ, VERDICT_ORDER
+from .analyze import BC_TZ, VERDICT_ORDER, Assessment
 from .sources import StationData
-from .weather import RainOutlook
 
 _STATUS = {
     "GO": "#2e9e5b", "GET_READY": "#c9a227", "MARGINAL": "#d97706",
@@ -27,6 +28,40 @@ _LABEL = {
 _SERIES = "#2563eb"
 _ZONE = {"low": "#2f74d0", "good": "#2e9e5b", "high": "#d97706", "blown": "#d64545"}
 _MON = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+_ASSETS = Path(__file__).resolve().parent / "dashboard_assets"
+SITE_URL = "https://kidjlee.github.io/BC-River-Water-Level-Notification/"
+_SOURCE_LABEL = {
+    "wateroffice": "Water Office",
+    "geomet": "GeoMet",
+    "demo": "demo",
+    "error": "failed",
+    "unknown": "unknown",
+}
+
+
+def _safe_http_url(url: str) -> str | None:
+    """Allow only http(s) URLs in hrefs. Reject javascript: and other schemes."""
+    raw = (url or "").strip()
+    if not raw:
+        return None
+    try:
+        parts = urlsplit(raw)
+    except ValueError:
+        return None
+    if parts.scheme in ("http", "https") and parts.netloc:
+        return raw
+    return None
+
+
+def _age_phrase(seconds: float) -> str:
+    if seconds < 0:
+        return "just now"
+    minutes = seconds / 60
+    if minutes < 60:
+        return f"{int(minutes)}m"
+    if minutes < 48 * 60:
+        return f"{int(minutes / 60)}h"
+    return f"{int(minutes / 1440)}d"
 
 
 def _fmt(v: float, unit: str) -> str:
@@ -64,7 +99,9 @@ def _gauge(a: Assessment) -> str:
     pad = (hi - lo) * 0.12 or 1.0
     lo, hi = lo - pad, hi + pad
     span = (hi - lo) or 1.0
-    pct = lambda v: max(0.0, min(100.0, (v - lo) / span * 100))
+
+    def pct(v: float) -> float:
+        return max(0.0, min(100.0, (v - lo) / span * 100))
     segs = [(lo, gl, _ZONE["low"]), (gl, gh, _ZONE["good"]), (gh, bl, _ZONE["high"]), (bl, hi, _ZONE["blown"])]
     bars = "".join(f'<div style="position:absolute;left:{pct(s):.1f}%;width:{pct(e)-pct(s):.1f}%;top:0;bottom:0;'
                    f'background:{c};opacity:.55"></div>' for s, e, c in segs if e > s)
@@ -218,17 +255,20 @@ def _dfo_general(all_regs: dict) -> str:
     if not rules:
         return ""
     items = "".join(f"<li>{html.escape(r)}</li>" for r in rules)
-    src = html.escape(all_regs.get("source", ""))
+    safe = _safe_http_url(all_regs.get("source", ""))
     when = html.escape(all_regs.get("date_modified") or "unknown")
+    if safe:
+        source_html = f'<a href="{html.escape(safe, quote=True)}">DFO Region 2 notice</a>'
+    else:
+        source_html = "DFO Region 2 notice"
     return (f'<details class="dfo"><summary>Region 2 rules that apply everywhere</summary>'
             f'<ul>{items}</ul>'
-            f'<div class="src">Source: <a href="{src}">DFO Region 2 notice</a> · '
+            f'<div class="src">Source: {source_html} · '
             f'page last modified {when}. Always confirm before you fish.</div></details>')
 
 
 def _hero(assessments: list[Assessment]) -> str:
     rank = {v: i for i, v in enumerate(VERDICT_ORDER)}
-    all_regs = regs.load()
     live = [a for a in assessments if a.verdict != "NO_DATA"]
     if not live:
         return '<div class="hero none"><b>No live data right now.</b> Check back shortly.</div>'
@@ -252,83 +292,54 @@ def _summary(assessments: list[Assessment]) -> str:
     return f'<div class="tiles">{tiles}</div>'
 
 
-_JS = """
-var MON=['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-var W=320,H=170,PL=36,PR=10,PT=12,PB=22;
-function fmtDate(d){var p=d.split('-');return MON[+p[1]]+' '+(+p[2])+', '+p[0];}
-function draw(wrap,range){
-  var all=JSON.parse(wrap.dataset.series), gl=+wrap.dataset.gl, gh=+wrap.dataset.gh, unit=wrap.dataset.unit;
-  // window by CALENDAR DAYS (not point count), so gaps don't drag in old dates
-  var lastMs=new Date(all[all.length-1][0]+'T00:00:00Z').getTime();
-  var cut=lastMs-(range-1)*86400000;
-  var pts=all.filter(function(p){return new Date(p[0]+'T00:00:00Z').getTime()>=cut;});
-  if(pts.length<2) pts=all.slice(-2);
-  var n=pts.length;
-  var ys=pts.map(function(p){return p[1];});
-  var lo=Math.min.apply(null,ys.concat([gl])), hi=Math.max.apply(null,ys.concat([gh]));
-  var pad=(hi-lo)*0.08||1; lo-=pad; hi+=pad; var span=(hi-lo)||1;
-  var iw=W-PL-PR, ih=H-PT-PB;
-  var X=function(i){return PL+(n===1?iw/2:(i/(n-1))*iw);};
-  var Y=function(v){return PT+ih-((v-lo)/span)*ih;};
-  var fmt=unit==='m'?function(v){return v.toFixed(3)+' m';}:function(v){return Math.round(v).toLocaleString()+' cms';};
-  var sh=unit==='cms'?function(v){return Math.abs(v)>=1000?(v/1000).toFixed(1)+'k':''+Math.round(v);}:function(v){return v.toFixed(2);};
-  var monthMode=range>60, s='';
-  s+='<rect x="'+PL+'" y="'+Y(gh).toFixed(1)+'" width="'+iw+'" height="'+Math.max(Y(gl)-Y(gh),0).toFixed(1)+'" fill="#2e9e5b" opacity="0.14"/>';
-  var lastX=-999,lastKey=null;
-  for(var i=0;i<n;i++){var d=pts[i][0]; var key=monthMode?d.slice(0,7):d;
-    if(key!==lastKey){lastKey=key; var xx=X(i);
-      if(xx-lastX>=42){lastX=xx; var lbl=monthMode?MON[+d.slice(5,7)]:(+d.slice(5,7))+'/'+(+d.slice(8,10));
-        s+='<line x1="'+xx.toFixed(1)+'" y1="'+PT+'" x2="'+xx.toFixed(1)+'" y2="'+(H-PB)+'" stroke="var(--line)"/>';
-        s+='<text x="'+xx.toFixed(1)+'" y="'+(H-6)+'" class="ax" text-anchor="middle">'+lbl+'</text>';}}}
-  s+='<text x="4" y="'+(Y(hi)+7).toFixed(0)+'" class="ax">'+sh(hi)+'</text>';
-  s+='<text x="4" y="'+(PT+ih/2).toFixed(0)+'" class="ax">'+sh((hi+lo)/2)+'</text>';
-  s+='<text x="4" y="'+Y(lo).toFixed(0)+'" class="ax">'+sh(lo)+'</text>';
-  var gapMax=range>60?3:1.5, seg=[], segs=[];  // break the line across real data gaps
-  for(var j=0;j<n;j++){
-    if(j>0){var gd=(new Date(pts[j][0]+'T00:00:00Z')-new Date(pts[j-1][0]+'T00:00:00Z'))/86400000; if(gd>gapMax){segs.push(seg);seg=[];}}
-    seg.push(X(j).toFixed(1)+','+Y(pts[j][1]).toFixed(1));
-  }
-  segs.push(seg);
-  segs.forEach(function(sg){
-    if(sg.length>1) s+='<polyline fill="none" stroke="#2563eb" stroke-width="1.8" stroke-linejoin="round" points="'+sg.join(' ')+'"/>';
-    else if(sg.length===1){var xy=sg[0].split(','); s+='<circle cx="'+xy[0]+'" cy="'+xy[1]+'" r="1.8" fill="#2563eb"/>';}
-  });
-  s+='<line class="cross" y1="'+PT+'" y2="'+(H-PB)+'" stroke="var(--fg)" stroke-width="1.5" opacity="0"/>';
-  s+='<circle class="cdot" r="5" fill="#2563eb" stroke="var(--card)" stroke-width="2" opacity="0"/>';
-  s+='<rect class="hit" x="0" y="0" width="'+W+'" height="'+H+'" fill="transparent"/>';
-  var svg=wrap.querySelector('svg'); svg.setAttribute('viewBox','0 0 '+W+' '+H); svg.innerHTML=s;
-  svg._pts=pts.map(function(p,i){return [X(i),Y(p[1]),fmtDate(p[0]),fmt(p[1])];}); svg._W=W;
-  var lo2=Math.min.apply(null,ys), hi2=Math.max.apply(null,ys);
-  var label=range<=7?'last 7 days':range<=30?'last 30 days':'last year';
-  wrap.querySelector('.crange').innerHTML=label+' · range '+fmt(lo2)+' – '+fmt(hi2)+' · <span class="muted">scrub to read a day</span>';
-}
-function scrub(svg,clientX){
-  var pts=svg._pts; if(!pts) return; var r=svg.getBoundingClientRect(); var vx=(clientX-r.left)/r.width*svg._W;
-  var best=0,bd=1e9; for(var i=0;i<pts.length;i++){var dx=Math.abs(pts[i][0]-vx); if(dx<bd){bd=dx;best=i;}}
-  var p=pts[best], cross=svg.querySelector('.cross'), dot=svg.querySelector('.cdot'), tip=svg.parentNode.querySelector('.tip');
-  cross.setAttribute('x1',p[0]); cross.setAttribute('x2',p[0]); cross.style.opacity=0.5;
-  dot.setAttribute('cx',p[0]); dot.setAttribute('cy',p[1]); dot.style.opacity=1;
-  tip.hidden=false; tip.innerHTML='<b>'+p[3]+'</b><br>'+p[2];
-  var px=p[0]/svg._W*r.width; tip.style.left=Math.max(4,Math.min(px-tip.offsetWidth/2,r.width-tip.offsetWidth-4))+'px';
-}
-document.querySelectorAll('.chartwrap').forEach(function(wrap){
-  var svg=wrap.querySelector('svg');
-  draw(wrap,30);
-  wrap.querySelectorAll('.rangebtns button').forEach(function(b){
-    b.addEventListener('click',function(){
-      wrap.querySelectorAll('.rangebtns button').forEach(function(x){x.classList.remove('on');});
-      b.classList.add('on'); draw(wrap,+b.dataset.r);
-    });
-  });
-  function end(){var c=svg.querySelector('.cross'),d=svg.querySelector('.cdot');if(c)c.style.opacity=0;if(d)d.style.opacity=0;wrap.querySelector('.tip').hidden=true;}
-  svg.addEventListener('pointerdown',function(e){scrub(svg,e.clientX);});
-  svg.addEventListener('pointermove',function(e){if(e.pressure>0||e.buttons)scrub(svg,e.clientX);else scrub(svg,e.clientX);});
-  svg.addEventListener('pointerleave',end);
-  svg.addEventListener('touchstart',function(e){scrub(svg,e.touches[0].clientX);},{passive:true});
-  svg.addEventListener('touchmove',function(e){scrub(svg,e.touches[0].clientX);e.preventDefault();},{passive:false});
-  svg.addEventListener('touchend',end);
-});
-"""
+def _run_health(results, generated: str, now: datetime) -> str:
+    """A strip the page can show even when individual cards are NO_DATA."""
+    assessments = [a for a, _, _ in results]
+    total = len(assessments)
+    no_data = sum(1 for a in assessments if a.verdict == "NO_DATA")
+    ok = total - no_data
+    counts: dict[str, int] = {}
+    for _, data, _ in results:
+        key = getattr(data, "source", "") or "unknown"
+        counts[key] = counts.get(key, 0) + 1
+    source_txt = " · ".join(
+        f"{_SOURCE_LABEL.get(key, key)} {counts[key]}" for key in sorted(counts)
+    ) or "—"
+    ages = []
+    for a in assessments:
+        if not a.updated:
+            continue
+        try:
+            dt = datetime.fromisoformat(a.updated).astimezone(timezone.utc)
+        except ValueError:
+            continue
+        ages.append((now - dt).total_seconds())
+    if ages:
+        age_txt = f"freshest {_age_phrase(min(ages))} · oldest {_age_phrase(max(ages))}"
+    else:
+        age_txt = "no timestamps"
+    cls = "health degraded" if total and no_data * 2 > total else "health"
+    return (
+        f'<section class="{cls}" id="run-health" data-ok="{ok}" data-nodata="{no_data}" '
+        f'data-total="{total}">'
+        f'<div class="hstat"><span class="hk">Last run</span>'
+        f'<span class="hv">{html.escape(generated)}</span></div>'
+        f'<div class="hstat"><span class="hk">Rivers reporting</span>'
+        f'<span class="hv">{ok} / {total}</span></div>'
+        f'<div class="hstat"><span class="hk">No data</span>'
+        f'<span class="hv">{no_data}</span></div>'
+        f'<div class="hstat"><span class="hk">Sources</span>'
+        f'<span class="hv">{html.escape(source_txt)}</span></div>'
+        f'<div class="hstat"><span class="hk">Data age</span>'
+        f'<span class="hv">{html.escape(age_txt)}</span></div>'
+        f"</section>"
+    )
+
+
+def _page_assets() -> tuple[str, str]:
+    css = (_ASSETS / "dashboard.css").read_text()
+    js = (_ASSETS / "dashboard.js").read_text()
+    return css, js
 
 
 def render(results, generated: str, actuals: dict | None = None) -> str:
@@ -337,6 +348,12 @@ def render(results, generated: str, actuals: dict | None = None) -> str:
     rank = {v: i for i, v in enumerate(VERDICT_ORDER)}
     all_regs = regs.load()
     assessments = [a for a, _, _ in results]
+    ok = sum(1 for a in assessments if a.verdict != "NO_DATA")
+    total = len(assessments)
+    description = (
+        f"{ok} of {total} rivers reporting. Live BC salmon river levels — "
+        "GO, get ready, or blown out. Not a safety guarantee."
+    )
 
     regions: dict[str, list] = {}
     for a, d, _ in results:
@@ -349,6 +366,7 @@ def render(results, generated: str, actuals: dict | None = None) -> str:
         cards = "\n".join(_card(a, now, actuals.get(a.station), d, all_regs) for a, d in items)
         sections.append(f'<section><h2 class="region">{html.escape(region)}</h2><div class="grid">{cards}</div></section>')
 
+    css, js = _page_assets()
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -356,6 +374,13 @@ def render(results, generated: str, actuals: dict | None = None) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="refresh" content="1800">
 <title>BC Salmon River Conditions</title>
+<meta name="description" content="{html.escape(description, quote=True)}">
+<meta property="og:title" content="BC Salmon River Conditions">
+<meta property="og:description" content="{html.escape(description, quote=True)}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{SITE_URL}">
+<meta property="og:image" content="{SITE_URL}icon-512.png">
+<meta name="twitter:card" content="summary">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0d1017">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -363,98 +388,7 @@ def render(results, generated: str, actuals: dict | None = None) -> str:
 <meta name="apple-mobile-web-app-title" content="BC Salmon">
 <link rel="apple-touch-icon" href="icon-180.png">
 <style>
-  :root {{ color-scheme: light dark; --bg:#f5f7fa; --fg:#0f172a; --card:#fff; --muted:#5b6472; --line:#e3e8ef; }}
-  @media (prefers-color-scheme: dark) {{ :root {{ --bg:#0d1017; --fg:#e6eaf1; --card:#161b24; --muted:#93a0b4; --line:#232b38; }} }}
-  * {{ box-sizing:border-box; }}
-  body {{ margin:0; font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-          background:var(--bg); color:var(--fg); -webkit-text-size-adjust:100%; }}
-  .wrap {{ max-width:1040px; margin:0 auto; padding:max(20px,env(safe-area-inset-top)) 14px 56px; }}
-  h1 {{ font-size:1.5rem; margin:0 0 2px; }}
-  .sub {{ color:var(--muted); margin:0 0 14px; font-size:.85rem; }}
-  .hero {{ border-radius:14px; padding:14px 16px; margin:0 0 16px; background:var(--card); border:1px solid var(--line);
-           border-left:5px solid var(--h,#8a94a6); }}
-  .hero.none {{ --h:#8a94a6; }}
-  .htag {{ font-size:.66rem; font-weight:800; letter-spacing:.06em; color:var(--h); margin-right:8px; }}
-  .hbest {{ font-size:.82rem; color:var(--muted); }}
-  .tiles {{ display:flex; flex-wrap:wrap; gap:8px; margin:0 0 20px; }}
-  .tile {{ display:flex; flex-direction:column; align-items:center; min-width:70px; background:var(--card);
-           border:1px solid var(--line); border-top:3px solid var(--c); border-radius:10px; padding:7px 11px; }}
-  .tile .tn {{ font-size:1.4rem; font-weight:800; }}
-  .tile .tl {{ font-size:.6rem; font-weight:700; letter-spacing:.04em; color:var(--muted); }}
-  .region {{ font-size:.78rem; text-transform:uppercase; letter-spacing:.08em; color:var(--muted);
-             margin:18px 0 10px; border-bottom:1px solid var(--line); padding-bottom:6px; }}
-  .grid {{ display:grid; gap:14px; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); }}
-  .card {{ background:var(--card); border:1px solid var(--line); border-left:4px solid var(--accent);
-           border-radius:12px; padding:15px; }}
-  .card.dim {{ opacity:.72; }}
-  .card header {{ display:flex; justify-content:space-between; align-items:baseline; gap:8px; }}
-  .card h3 {{ font-size:1.05rem; margin:0; }}
-  .badge {{ font-size:.68rem; font-weight:800; letter-spacing:.04em; color:#fff; background:var(--accent);
-            padding:3px 9px; border-radius:999px; white-space:nowrap; }}
-  .topline {{ display:flex; align-items:baseline; gap:10px; margin:9px 0 8px; }}
-  .num {{ font-size:1.7rem; font-weight:800; }}
-  .trend {{ font-size:.82rem; color:var(--muted); }}
-  .asof {{ margin-left:auto; font-size:.72rem; color:var(--muted); }}
-  .gauge {{ position:relative; height:12px; border-radius:6px; overflow:hidden; margin:2px 0; background:var(--line); }}
-  .gmark {{ position:absolute; top:-3px; width:3px; height:18px; background:var(--fg); border-radius:2px;
-            transform:translateX(-1.5px); box-shadow:0 0 0 2px var(--card); }}
-  .glabels {{ display:flex; justify-content:space-between; font-size:.58rem; color:var(--muted); margin:0 0 8px; }}
-  .gbasis {{ font-size:.6rem; color:var(--muted); font-style:italic; margin:-4px 0 8px; }}
-  .readings {{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:8px 0 2px; }}
-  .readings .r {{ background:rgba(255,255,255,.04); border:1px solid var(--line);
-                  border-radius:8px; padding:6px 8px; min-width:0; }}
-  .rk {{ display:block; font-size:.58rem; letter-spacing:.02em; color:var(--muted);
-         text-transform:uppercase; }}
-  .rv {{ display:block; font-size:.95rem; font-weight:650; font-variant-numeric:tabular-nums;
-         margin-top:1px; }}
-  .rsub {{ display:block; font-size:.56rem; color:var(--muted); margin-top:1px; }}
-  .rwhen {{ font-size:.58rem; color:var(--muted); margin:3px 0 6px; }}
-  .rules {{ margin:10px 0 2px; border-top:1px solid var(--line); padding-top:8px; }}
-  .ruleshead {{ font-size:.58rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase;
-                color:var(--muted); margin-bottom:5px; }}
-  .rule {{ display:grid; grid-template-columns:auto auto 1fr; gap:6px; align-items:baseline;
-           font-size:.72rem; padding:3px 6px; border-radius:6px; border-left:3px solid transparent; }}
-  .rule.on {{ background:rgba(46,158,91,.12); border-left-color:#2e9e5b; }}
-  .rule.on.shut {{ background:rgba(214,69,69,.12); border-left-color:#d64545; }}
-  .rule .rsp {{ font-weight:700; }}
-  .rule .rdt {{ color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }}
-  .rule .rlm {{ text-align:right; }}
-  .rmore {{ margin-top:4px; }}
-  .rmore summary {{ font-size:.64rem; color:var(--muted); cursor:pointer; padding:2px 6px; }}
-  .rmore .rule {{ opacity:.75; }}
-  .rarea {{ font-size:.58rem; color:var(--muted); margin:5px 0 0; line-height:1.4; }}
-  .dfo {{ background:var(--card); border:1px solid var(--line); border-radius:12px;
-          padding:10px 14px; margin:0 0 16px; font-size:.76rem; }}
-  .dfo summary {{ cursor:pointer; font-weight:700; }}
-  .dfo ul {{ margin:8px 0 4px; padding-left:18px; color:var(--muted); }}
-  .dfo li {{ margin:3px 0; }}
-  .dfo .src {{ font-size:.62rem; color:var(--muted); margin-top:6px; }}
-  .chartwrap {{ position:relative; }}
-  .rangebtns {{ display:flex; gap:5px; justify-content:flex-end; margin:2px 0 2px; }}
-  .rangebtns button {{ font:inherit; font-size:.68rem; font-weight:600; color:var(--muted); background:var(--bg);
-                       border:1px solid var(--line); border-radius:999px; padding:3px 10px; cursor:pointer;
-                       -webkit-tap-highlight-color:transparent; }}
-  .rangebtns button.on {{ color:#fff; background:var(--accent); border-color:var(--accent); }}
-  .ichart {{ width:100%; height:auto; display:block; touch-action:pan-y; cursor:crosshair; }}
-  .ax {{ fill:var(--muted); font-size:8px; }}
-  .chart-empty {{ font-size:.75rem; color:var(--muted); padding:26px 0; text-align:center; }}
-  .tip {{ position:absolute; top:34px; background:var(--fg); color:var(--bg); font-size:.72rem; line-height:1.3;
-          padding:5px 8px; border-radius:7px; pointer-events:none; white-space:nowrap; box-shadow:0 1px 6px rgba(0,0,0,.35); z-index:2; }}
-  .crange {{ font-size:.66rem; color:var(--muted); margin:2px 0 8px; }}
-  .muted {{ color:var(--muted); }}
-  .headline {{ margin:6px 0; font-weight:650; font-size:.95rem; }}
-  .outlook {{ margin:5px 0; font-size:.84rem; color:var(--muted); }}
-  .warn {{ margin:6px 0; font-size:.78rem; color:#b45309; background:color-mix(in srgb,#d97706 12%,transparent);
-           border-radius:8px; padding:6px 9px; }}
-  @media (prefers-color-scheme: dark) {{ .warn {{ color:#f0b866; }} }}
-  .best {{ margin:6px 0; font-size:.8rem; background:color-mix(in srgb, var(--accent) 10%, transparent);
-           border-radius:8px; padding:6px 9px; }}
-  .tags {{ display:flex; flex-wrap:wrap; gap:5px; margin:8px 0 2px; }}
-  .tag {{ font-size:.66rem; color:var(--muted); background:var(--line); border-radius:5px; padding:1px 6px; }}
-  .tag.off {{ background:transparent; border:1px dashed var(--muted); }}
-  .card footer {{ display:flex; justify-content:space-between; font-size:.68rem; color:var(--muted);
-                  margin-top:10px; border-top:1px solid var(--line); padding-top:8px; }}
-  .foot {{ margin-top:24px; font-size:.76rem; color:var(--muted); text-align:center; }}
+{css}
 </style>
 </head>
 <body>
@@ -462,6 +396,7 @@ def render(results, generated: str, actuals: dict | None = None) -> str:
   <h1>🎣 BC Salmon River Conditions</h1>
   <p class="sub">Live level/flow + 1-year history. Updated {html.escape(generated)}.
      Scrub any chart to read a day. Add to Home Screen for an app. Not a safety guarantee.</p>
+  {_run_health(results, generated, now)}
   {_hero(assessments)}
   {_dfo_general(all_regs)}
   {_summary(assessments)}
@@ -469,6 +404,8 @@ def render(results, generated: str, actuals: dict | None = None) -> str:
   <p class="foot">Water: Environment and Climate Change Canada (wateroffice.ec.gc.ca). Rain: Open-Meteo.
      Thresholds calibrated per month from each station's history.</p>
 </div>
-<script>{_JS}</script>
+<script>
+{js}
+</script>
 </body>
 </html>"""

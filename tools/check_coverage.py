@@ -73,9 +73,9 @@ def main() -> int:
         bits = " ".join(
             f"{lbl}={s['present']}/{s['expected']}"
             + (f"(gap{s['longest_gap']})" if s["longest_gap"] else "")
-            for lbl, s in ((l, stats[l]) for l, _ in WINDOWS)
+            for lbl, s in ((label, stats[label]) for label, _ in WINDOWS)
         )
-        bad = [l for l, _ in WINDOWS if stats[l]["frac"] < MIN_FRAC[l]]
+        bad = [label for label, _ in WINDOWS if stats[label]["frac"] < MIN_FRAC[label]]
         flag = "FAIL" if bad else "ok"
         print(f"{star}{flag:>4}  {station}  {name[:28]:28s}  {bits}")
         if bad and river.get("notify"):

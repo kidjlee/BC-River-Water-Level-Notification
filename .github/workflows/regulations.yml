@@ -1,8 +1,12 @@
 name: Refresh DFO regulations
 
 # DFO's Region 2 notice carries in-season variations, so re-scrape it daily and
-# commit the result. One request a day is polite to a free public service, and
-# the hourly dashboard build just reads the committed file.
+# commit the JSON. The scrape retries transient DNS/HTTP failures; if it still
+# fails, the previous file stays and this job stays green.
+#
+# Pushing config/regulations.json triggers check.yml, which rebuilds the
+# dashboard and deploys GitHub Pages. This workflow does not commit
+# docs/index.html.
 on:
   schedule:
     - cron: "40 13 * * *"     # daily, ~06:40 Pacific
@@ -11,26 +15,24 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: main-writer      # shared with bootstrap/calibrate so pushes never race
+  cancel-in-progress: false
+
 jobs:
   regulations:
     runs-on: ubuntu-latest
-    concurrency:
-      group: main-writer      # shared with check.yml so pushes never race
-      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - run: pip install -r requirements.txt
       - name: Scrape DFO Region 2 notice
-        run: python tools/fetch_regulations.py --dump
-      - name: Rebuild dashboard
-        run: python -m src.main --no-notify
-      - name: Commit
         run: |
-          tools/commit_generated.sh "Refresh DFO regulations [skip ci]" \
-            config/regulations.json \
-            docs/index.html \
-            state/state.json \
-            data/actuals_daily.json
+          python tools/fetch_regulations.py --dump \
+            || echo "::warning::DFO scrape failed after retries; keeping the last committed regulations.json"
+      - name: Commit regulations
+        run: |
+          tools/commit_generated.sh "Refresh DFO regulations" \
+            config/regulations.json

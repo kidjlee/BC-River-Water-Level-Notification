@@ -1,18 +1,18 @@
 name: Check river levels
 
-# Runs on GitHub's network (which CAN reach Environment Canada), builds the
-# dashboard, trains models on first run, and commits results back so GitHub
-# Pages can serve them to your phone.
+# Hourly live run. Builds the dashboard and deploys it with GitHub Pages
+# Actions. Alert state and the rolling daily-actuals file live in Actions
+# cache, so this workflow does not commit generated HTML back to main.
 #
-# NOTE: `schedule` only fires from the repo's DEFAULT branch. On a feature
-# branch, the `push` trigger below keeps the dashboard fresh; once merged to
-# main, the 3-hourly schedule takes over.
+# One-time repo setting after merge:
+#   Settings → Pages → Build and deployment → Source: GitHub Actions
+# Until that is set, the deploy job cannot publish.
 on:
   push:
-    branches: ["main", "claude/salmon-water-level-alerts-ru8e9b"]
-    paths-ignore: ["docs/**", "state/**", "models/**"]   # avoid self-trigger loops
+    branches: ["main"]
+    paths-ignore: ["docs/**"]
   schedule:
-    - cron: "10 * * * *"     # hourly (ECCC real-time updates ~hourly). Only fires from the default branch.
+    - cron: "10 * * * *"   # hourly. Schedule only fires on the default branch.
   workflow_dispatch:
     inputs:
       force_notify:
@@ -21,18 +21,20 @@ on:
         default: false
 
 permissions:
-  contents: write
+  contents: read
+  actions: write   # actions/cache save
+
+concurrency:
+  group: river-check
+  cancel-in-progress: false
 
 jobs:
   check:
     runs-on: ubuntu-latest
-    concurrency:
-      group: main-writer      # shared with bootstrap.yml so pushes never race
-      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
@@ -41,6 +43,26 @@ jobs:
 
       - name: Verify station IDs (non-fatal — shows which are valid)
         run: python tools/discover_stations.py --verify-config || true
+
+      - name: Remember committed actuals before cache restore
+        run: |
+          mkdir -p "$RUNNER_TEMP/seed"
+          if [ -f data/actuals_daily.json ]; then
+            cp data/actuals_daily.json "$RUNNER_TEMP/seed/actuals_daily.json"
+          fi
+
+      - name: Restore runtime state
+        uses: actions/cache@v6
+        with:
+          path: |
+            state/state.json
+            data/actuals_daily.json
+          key: river-runtime-${{ github.run_id }}
+          restore-keys: |
+            river-runtime-
+
+      - name: Merge committed history into the cached actuals
+        run: python tools/merge_cached_actuals.py "$RUNNER_TEMP/seed/actuals_daily.json" data/actuals_daily.json
 
       - name: Run check
         env:
@@ -52,11 +74,31 @@ jobs:
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-        run: python -m src.main ${{ inputs.force_notify == true && '--force-notify' || '' }}
-
-      - name: Commit dashboard, state, models
+          FORCE_NOTIFY: ${{ inputs.force_notify }}
         run: |
-          tools/commit_generated.sh "Update dashboard [skip ci]" \
-            docs/index.html \
-            state/state.json \
-            data/actuals_daily.json
+          args=()
+          if [ "$FORCE_NOTIFY" = "true" ]; then
+            args+=(--force-notify)
+          fi
+          python -m src.main "${args[@]}"
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+
+  deploy:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

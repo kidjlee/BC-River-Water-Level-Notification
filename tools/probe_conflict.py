@@ -21,10 +21,10 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from src.sources import fetch_station              # noqa: E402
-from src.wateroffice import PARAM, URL, UA          # noqa: E402
+import requests  # noqa: E402
 
-import requests                                      # noqa: E402
+from src.sources import fetch_station  # noqa: E402
+from src.wateroffice import PARAM, UA, URL  # noqa: E402
 
 BC = ZoneInfo("America/Vancouver")
 DEFAULT = ["08MH002", "08MH001", "08GA031"]

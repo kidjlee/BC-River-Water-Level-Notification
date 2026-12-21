@@ -7,14 +7,16 @@ that have a value.
 """
 from __future__ import annotations
 
+import logging
 import statistics
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
-import requests
+from .http import USER_AGENT, session
+
+log = logging.getLogger(__name__)
 
 REALTIME_URL = "https://api.weather.gc.ca/collections/hydrometric-realtime/items"
-USER_AGENT = "bc-river-water-level-notifier/1.0 (personal fishing tool)"
 
 
 @dataclass
@@ -35,6 +37,7 @@ def _metric_value(reading: "Reading", metric: str) -> float | None:
 class StationData:
     station: str
     readings: list[Reading] = field(default_factory=list)
+    source: str = ""   # wateroffice | geomet | demo | error | ""
 
     @property
     def latest(self) -> Reading | None:
@@ -122,18 +125,27 @@ def fetch_station(station: str, prov: str = "BC", hours_back: int = 120, timeout
     dashboard has to agree with; ECCC's OGC feed only stands in if that service
     is unreachable, rather than being a second opinion nobody asked for.
     """
+    reason = "no readings"
     try:
         data = _fetch_station_wateroffice(station, hours_back, timeout)
         if data.readings:
+            data.source = "wateroffice"
             return data
-    except Exception:
-        pass                      # fall through to ECCC
-    return _fetch_station_ogc(station, hours_back, timeout)
+    except Exception as exc:
+        reason = str(exc) or exc.__class__.__name__
+    # Water Office is what anglers compare against. GeoMet is only the backup.
+    log.warning(
+        "source_fallback station=%s from=wateroffice to=geomet reason=%s",
+        station, reason,
+    )
+    data = _fetch_station_ogc(station, hours_back, timeout)
+    data.source = "geomet"
+    return data
 
 
 def _fetch_station_wateroffice(station: str, hours_back: int, timeout: int) -> StationData:
     """Build StationData from Water Office's level and discharge series."""
-    from .wateroffice import fetch_series      # local: keeps the OGC path importable alone
+    from .wateroffice import fetch_series  # local: keeps the OGC path importable alone
 
     end = datetime.now(timezone.utc).date()
     start = end - timedelta(days=max(1, hours_back // 24 + 1))
@@ -172,7 +184,7 @@ def _fetch_station_ogc(station: str, hours_back: int = 120, timeout: int = 60) -
         "sortby": "DATETIME",
         "f": "json",
     }
-    resp = requests.get(REALTIME_URL, params=params, headers={"User-Agent": USER_AGENT}, timeout=timeout)
+    resp = session.get(REALTIME_URL, params=params, headers={"User-Agent": USER_AGENT}, timeout=timeout)
     resp.raise_for_status()
     feats = resp.json().get("features", [])
 

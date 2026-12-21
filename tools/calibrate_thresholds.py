@@ -24,8 +24,9 @@ import numpy as np
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from eccc_history import fetch_daily  # noqa: E402
 from datum import fit_rating, usable  # noqa: E402
+from eccc_history import fetch_daily  # noqa: E402
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.wateroffice import fetch_daily_means  # noqa: E402
 

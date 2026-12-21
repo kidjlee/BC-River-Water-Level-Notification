@@ -9,16 +9,21 @@ on:
         description: "Space-separated station IDs (blank = all)"
         default: ""
 
+permissions:
+  contents: read
+
 jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - run: pip install -r requirements.txt
       - name: Probe
-        run: python tools/probe_sources.py ${{ inputs.stations }}
+        env:
+          STATIONS: ${{ inputs.stations }}
+        run: python tools/probe_sources.py $STATIONS
       - name: Gap-fill candidates
         run: python tools/probe_gapfill.py

@@ -34,7 +34,8 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
-from eccc_history import fetch_daily          # noqa: E402
+from eccc_history import fetch_daily  # noqa: E402
+
 from src.wateroffice import fetch_daily_means  # noqa: E402
 
 CONFIG = ROOT / "config/rivers.yaml"

@@ -7,14 +7,19 @@ on:
         description: "station [metric] [days]"
         default: "08MH002 level 10"
 
+permissions:
+  contents: read
+
 jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - run: pip install -r requirements.txt
       - name: Probe station
-        run: python tools/probe_station.py ${{ inputs.args }}
+        env:
+          PROBE_ARGS: ${{ inputs.args }}
+        run: python tools/probe_station.py $PROBE_ARGS
