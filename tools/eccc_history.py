@@ -2,7 +2,7 @@
 
 Collection `hydrometric-daily-mean` holds decades of daily mean level (m) and
 discharge (cms) per station — the right source for calibrating thresholds and
-training the forecast model. Free, no API key.
+calibration and the history charts. Free, no API key.
 """
 from __future__ import annotations
 

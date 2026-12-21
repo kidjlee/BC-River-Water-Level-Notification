@@ -22,7 +22,7 @@ import csv
 import datetime as dt
 from zoneinfo import ZoneInfo
 
-import requests
+from .http import session
 
 BC_TZ = ZoneInfo("America/Vancouver")
 URL = "https://wateroffice.ec.gc.ca/services/real_time_data/csv/inline"
@@ -42,7 +42,7 @@ def fetch_series(
     Stamps are UTC in the CSV even though the Water Office report page renders
     them in Pacific — callers that bucket by day must convert first.
     """
-    resp = requests.get(
+    resp = session.get(
         URL,
         params={
             "stations[]": station,
@@ -91,7 +91,7 @@ def fetch_daily_means(
         "start_date": f"{start.isoformat()} 00:00:00",
         "end_date": f"{end.isoformat()} 23:59:59",
     }
-    resp = requests.get(URL, params=params, headers=UA, timeout=timeout, stream=True)
+    resp = session.get(URL, params=params, headers=UA, timeout=timeout, stream=True)
     resp.raise_for_status()
     resp.encoding = "utf-8-sig"
 

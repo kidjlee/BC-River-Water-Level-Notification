@@ -1,4 +1,4 @@
-"""Turn raw numbers into a simple fishing verdict, forecast, and outlook.
+"""Turn raw numbers into a simple fishing verdict and a rain outlook.
 
 Transparent rules (not a black box) so you can tune every decision:
 
@@ -6,10 +6,14 @@ Transparent rules (not a black box) so you can tune every decision:
                (in metres of level, or cms of flow, per the river's `metric`).
   * TREND    - rising / falling / steady over ~24h.
   * VERDICT  - GO / GET_READY / MARGINAL / TOO_LOW / BLOWN_OUT / NO_DATA.
-  * FORECAST - projected value + verdict for the next 1-3 days, from the ML
-               model if trained (src/forecast.py), else a rain heuristic.
+  * OUTLOOK  - the next few days of rain, in plain language. This is weather,
+               not a prediction of the river level.
   * BEST TIME- for snow/glacier-fed rivers only: the daily low-water window
                (clearest, most fishable) from the diurnal cycle.
+
+A per-station ML forecast used to live here. It was removed on purpose: the
+level prediction was not accurate enough to show an angler. Rain context stays,
+and it says so when the weather fetch failed.
 """
 from __future__ import annotations
 
@@ -19,7 +23,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import forecast as fc
 from .sources import StationData
 from .weather import RainOutlook
 
@@ -31,9 +34,12 @@ STALE_HOURS = 12                 # older than this, a reading is reported but no
 _MONTH_ABBR = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
+_ROOT = Path(__file__).resolve().parents[1]
+
+
 def _load_monthly() -> dict:
     """Per-month thresholds by station (from calibrate_thresholds.py --monthly)."""
-    p = Path("config/thresholds_monthly.json")
+    p = _ROOT / "config" / "thresholds_monthly.json"
     if p.exists():
         try:
             return json.loads(p.read_text())
@@ -47,7 +53,7 @@ _MONTHLY = _load_monthly()
 
 def _load_diag() -> dict:
     """Gauge-quality flags from tools/diagnose.py (OK / TIDAL / FLAT / SPARSE)."""
-    p = Path("config/diagnostics.json")
+    p = _ROOT / "config" / "diagnostics.json"
     if p.exists():
         try:
             return json.loads(p.read_text())
@@ -70,14 +76,6 @@ def effective_thresholds(river: dict, month: int) -> tuple[float, float, float, 
 
 
 @dataclass
-class DayForecast:
-    day: int            # 1..3
-    value: float
-    verdict: str
-    label: str          # "tomorrow", "in 2 days", ...
-
-
-@dataclass
 class Assessment:
     river: str
     station: str
@@ -92,8 +90,6 @@ class Assessment:
     zone: str
     updated: str | None
     best_time: str | None = None
-    forecast: list[DayForecast] = field(default_factory=list)
-    forecast_skill: float | None = None
     good_low: float | None = None
     good_high: float | None = None
     blown_out: float | None = None
@@ -114,7 +110,6 @@ class Assessment:
     water_temp_at: str | None = None
     temp_change_24h: float | None = None   # °C over the last ~24 h, if measurable
     reach_note: str = ""        # gauge sits on a different reach than the fishery
-    track_record: str = ""      # forecast accuracy from history.evaluate()
 
     @property
     def emoji(self) -> str:
@@ -210,21 +205,6 @@ def _best_time_of_day(data: StationData, metric: str, fed_by: str) -> str | None
             f"Fish the low window.")
 
 
-def _rain_features(rain: RainOutlook | None) -> tuple[float, float, dict[int, float]]:
-    if rain is None or not rain.available:
-        return 0.0, 0.0, {}
-    cum = {}
-    running = 0.0
-    for i, mm in enumerate(rain.daily_mm[:3], start=1):
-        running += mm
-        cum[i] = running
-    return rain.past_24h_mm, rain.past_72h_mm, cum
-
-
-def _labels(day: int) -> str:
-    return {1: "tomorrow", 2: "in 2 days", 3: "in 3 days"}.get(day, f"in {day} days")
-
-
 def assess(river: dict, data: StationData, rain: RainOutlook | None, defaults: dict,
            now: datetime | None = None) -> Assessment:
     now = now or datetime.now(timezone.utc)
@@ -282,13 +262,13 @@ def assess(river: dict, data: StationData, rain: RainOutlook | None, defaults: d
     headline = _headline(verdict, value, unit, trend)
     best_time = _best_time_of_day(data, metric, river.get("fed_by", "rain"))
 
-    # Forecasting removed by request (river-level prediction wasn't accurate).
+    # Level forecasting was removed on purpose (it was not accurate enough).
     # We report current conditions + trend + rain context only.
-    outlook = _outlook(zone, trend, rain, [], unit)
+    outlook = _outlook(zone, trend, rain)
     return Assessment(**base, verdict=verdict, value=round(value, 3), trend=trend,
                       rate_per_h=(round(rate, 3) if rate is not None else None),
                       headline=headline, outlook=outlook, zone=zone, updated=ts.isoformat(),
-                      best_time=best_time, forecast=[], forecast_skill=None)
+                      best_time=best_time)
 
 
 def _headline(verdict: str, value: float, unit: str, trend: str) -> str:
@@ -304,30 +284,19 @@ def _headline(verdict: str, value: float, unit: str, trend: str) -> str:
     }.get(verdict, v)
 
 
-def _outlook(zone: str, trend: str, rain: RainOutlook | None,
-             forecasts: list[DayForecast], unit: str) -> str:
+def _outlook(zone: str, trend: str, rain: RainOutlook | None) -> str:
+    """Plain-language rain context. Never claims to predict the river level."""
+    if rain is None or not rain.available:
+        return "Rain outlook unavailable — weather data could not be fetched."
     parts = []
-    # ML forecast leads if present.
-    if forecasts:
-        go_days = [f.label for f in forecasts if f.verdict in ("GO", "GET_READY")]
-        if go_days:
-            parts.append("Model: fishable " + ", ".join(go_days) + ".")
-        else:
-            nxt = forecasts[0]
-            v = f"{nxt.value:.2f} m" if unit == "m" else f"{nxt.value:,.0f} cms"
-            parts.append(f"Model: ~{v} {nxt.label} ({nxt.verdict.replace('_', ' ').lower()}).")
-
-    if rain is not None and rain.available:
-        r72 = rain.next_72h_mm
-        band = ("heavy rain" if r72 >= 40 else "moderate rain" if r72 >= 15
-                else "light rain" if r72 >= 3 else "little/no rain")
-        parts.append(f"Next 3 days: {band} ({r72:.0f} mm).")
-        if zone == "low" and r72 >= 15:
-            parts.append("Rain should push it up toward the zone.")
-        elif zone == "good" and r72 >= 40:
-            parts.append("Watch for a blow-out — fish before it spikes.")
-        elif zone in ("high", "blown") and r72 < 3:
-            parts.append("Dry spell should drop it back into shape.")
-    elif not forecasts:
-        parts.append("Forecast unavailable.")
+    r72 = rain.next_72h_mm
+    band = ("heavy rain" if r72 >= 40 else "moderate rain" if r72 >= 15
+            else "light rain" if r72 >= 3 else "little/no rain")
+    parts.append(f"Next 3 days: {band} ({r72:.0f} mm).")
+    if zone == "low" and r72 >= 15:
+        parts.append("Rain should push it up toward the zone.")
+    elif zone == "good" and r72 >= 40:
+        parts.append("Watch for a blow-out — fish before it spikes.")
+    elif zone in ("high", "blown") and r72 < 3:
+        parts.append("Dry spell should drop it back into shape.")
     return " ".join(parts)

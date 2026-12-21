@@ -2,16 +2,19 @@
 
 Uses Open-Meteo (free, no API key). Upstream rain is the biggest driver of when
 a coastal BC river rises, so this powers both the plain-language outlook and
-the ML forecast's rain features.
+the plain-language rain outlook.
 
-We request `past_days` too, so we have recent *observed* rain (a feature the
-model needs) alongside the forecast.
+We request `past_days` too, so the outlook can mention rain that already fell
+alongside the next few days.
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 
-import requests
+from .http import session
+
+log = logging.getLogger(__name__)
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 
@@ -45,10 +48,11 @@ def fetch_rain(lat: float, lon: float, days: int = 4, past_days: int = 3, timeou
         "timezone": "America/Vancouver",
     }
     try:
-        resp = requests.get(FORECAST_URL, params=params, timeout=timeout)
+        resp = session.get(FORECAST_URL, params=params, timeout=timeout)
         resp.raise_for_status()
         j = resp.json()
-    except Exception:
+    except Exception as exc:
+        log.warning("rain_fetch_failed lat=%s lon=%s error=%s", lat, lon, exc)
         return RainOutlook(0.0, 0.0, [], available=False)
 
     daily_all = [round(x or 0.0, 1) for x in j.get("daily", {}).get("precipitation_sum", [])]

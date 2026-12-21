@@ -25,8 +25,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from src.sources import Reading, _reject_outliers   # noqa: E402
-from src.wateroffice import UA, URL                  # noqa: E402
+from src.sources import Reading, _reject_outliers  # noqa: E402
+from src.wateroffice import UA, URL  # noqa: E402
 
 CONFIG = ROOT / "config/rivers.yaml"
 STATIONS = "https://api.weather.gc.ca/collections/hydrometric-stations/items"

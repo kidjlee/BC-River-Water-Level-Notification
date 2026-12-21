@@ -1,7 +1,8 @@
 name: Bootstrap Region 2 rivers
 
 # Full refresh: discover gauges, rebuild the year of history, recalibrate
-# thresholds, re-grade gauges, rebuild the dashboard.
+# thresholds, re-grade gauges. The dashboard itself is published by check.yml
+# (GitHub Pages Actions), which runs when this job pushes config changes.
 #
 # Ordering matters: the backfill runs BEFORE calibration so that if ECCC's
 # archive is down, calibration can still fall back to the freshly rebuilt year
@@ -17,11 +18,11 @@ jobs:
   bootstrap:
     runs-on: ubuntu-latest
     concurrency:
-      group: main-writer      # shared with check.yml so pushes never race
+      group: main-writer
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - run: pip install -r requirements.txt
@@ -49,16 +50,16 @@ jobs:
       - name: Audit history coverage
         run: python tools/check_coverage.py || true
 
-      - name: Build dashboard
-        run: python -m src.main --no-notify
-
-      - name: Commit everything
+      - name: Smoke-test the dashboard build
         run: |
-          tools/commit_generated.sh "Bootstrap Region 2 rivers (add + calibrate + train) [skip ci]" \
+          python -m src.main --no-notify \
+            || echo "::warning::Live dashboard build failed or most gauges returned NO_DATA. Config is still committed; check.yml publishes Pages."
+
+      - name: Commit config and history
+        run: |
+          tools/commit_generated.sh "Bootstrap Region 2 rivers (add + calibrate)" \
             config/rivers.yaml \
             config/thresholds_monthly.json \
             config/diagnostics.json \
             config/regulations.json \
-            data/actuals_daily.json \
-            docs/index.html \
-            state/state.json
+            data/actuals_daily.json

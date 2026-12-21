@@ -1,14 +1,15 @@
-name: Train forecast + calibrate thresholds
+name: Calibrate thresholds
 
 # Heavy, occasional job (pulls decades of history). Runs weekly + on demand.
-# Commits the trained models so the frequent check workflow can just load them.
+# Commits calibration artifacts. check.yml publishes the dashboard to Pages
+# when this push lands; this workflow does not train a model.
 on:
   schedule:
     - cron: "0 9 * * 1"     # Mondays 09:00 UTC
   workflow_dispatch:
     inputs:
       calibrate:
-        description: "Also recalibrate thresholds from history (writes config)"
+        description: "Also recalibrate flat thresholds from history (writes config)"
         type: boolean
         default: false
 
@@ -19,11 +20,11 @@ jobs:
   train:
     runs-on: ubuntu-latest
     concurrency:
-      group: main-writer      # shared with check.yml/bootstrap.yml so pushes never race
+      group: main-writer
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - run: pip install -r requirements.txt
@@ -46,9 +47,9 @@ jobs:
       - name: Audit history coverage
         run: python tools/check_coverage.py || true
 
-      - name: Commit models + thresholds
+      - name: Commit calibration
         run: |
-          tools/commit_generated.sh "Refresh calibration, diagnostics, and 1-year actuals [skip ci]" \
+          tools/commit_generated.sh "Refresh calibration, diagnostics, and 1-year actuals" \
             config/rivers.yaml \
             config/thresholds_monthly.json \
             config/diagnostics.json \

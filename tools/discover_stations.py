@@ -68,8 +68,9 @@ def list_bc() -> None:
 
 
 def verify_config() -> None:
-    import yaml
     from pathlib import Path
+
+    import yaml
     cfg = yaml.safe_load(Path("config/rivers.yaml").read_text())
     ids = [r["station"] for r in cfg.get("rivers", [])]
     verify(ids)

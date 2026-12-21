@@ -15,6 +15,7 @@ just logs to stdout, which is handy for testing).
 """
 from __future__ import annotations
 
+import logging
 import os
 import smtplib
 import ssl
@@ -23,6 +24,8 @@ from email.mime.text import MIMEText
 import requests
 
 from .analyze import Assessment
+
+log = logging.getLogger(__name__)
 
 
 def _enabled_channels() -> list[str]:
@@ -52,22 +55,34 @@ def build_message(alerts: list[Assessment]) -> tuple[str, str]:
     return subject, "\n".join(lines).strip()
 
 
-def send(alerts: list[Assessment]) -> None:
+def send(alerts: list[Assessment]) -> bool:
+    """Deliver `alerts`. Return whether alert state may advance.
+
+    True when there is nothing to send, no channel is configured (the message
+    is logged instead), or at least one channel accepted it.
+    False when every configured channel failed — the caller must not mark
+    those rivers as already alerted, or the next run will not retry.
+    """
     if not alerts:
-        return
+        return True
     subject, body = build_message(alerts)
     channels = _enabled_channels()
     if not channels:
-        print("[notify] No channel configured. Would have sent:\n")
-        print(subject)
-        print(body)
-        return
+        log.info("notify_no_channel subject=%s", subject)
+        log.info("%s", body)
+        return True
+    sent = 0
     for ch in channels:
         try:
             _SENDERS[ch](subject, body)
-            print(f"[notify] sent via {ch}")
-        except Exception as e:  # never let one channel break the run
-            print(f"[notify] {ch} failed: {e}")
+            log.info("notify_sent channel=%s", ch)
+            sent += 1
+        except Exception as exc:  # one channel must not hide the others
+            log.error("notify_channel_failed channel=%s error=%s", ch, exc)
+    if sent == 0:
+        log.error("notify_all_channels_failed channels=%s", ",".join(channels))
+        return False
+    return True
 
 
 def _send_email(subject: str, body: str) -> None:

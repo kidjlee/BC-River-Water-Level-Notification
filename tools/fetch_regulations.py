@@ -33,11 +33,15 @@ import json
 import sys
 from pathlib import Path
 
-import requests
 import yaml
 from bs4 import BeautifulSoup
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.http import session  # noqa: E402
+
 CONFIG = ROOT / "config/rivers.yaml"
 OUT = ROOT / "config/regulations.json"
 URL = "https://www.pac.dfo-mpo.gc.ca/fm-gp/rec/fresh-douce/region2-eng.html"
@@ -104,7 +108,8 @@ def table_grid(table) -> list[list[str]]:
 
 
 def scrape(url: str = URL) -> dict:
-    resp = requests.get(url, headers=UA, timeout=60)
+    # session retries transient DNS/HTTP failures with exponential backoff.
+    resp = session.get(url, headers=UA, timeout=60)
     resp.raise_for_status()
     soup = BeautifulSoup(resp.content, "lxml")
     for tag in soup(["script", "style", "nav", "header", "footer"]):

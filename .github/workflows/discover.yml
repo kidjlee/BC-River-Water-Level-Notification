@@ -8,18 +8,23 @@ on:
         description: "Comma-separated river-name search terms"
         default: "coquitlam,pitt"
 
+permissions:
+  contents: read
+
 jobs:
   discover:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - run: pip install -r requirements.txt
       - name: Search
+        env:
+          SEARCH_NAMES: ${{ inputs.names }}
         run: |
-          IFS=',' read -ra TERMS <<< "${{ inputs.names }}"
+          IFS=',' read -ra TERMS <<< "$SEARCH_NAMES"
           for t in "${TERMS[@]}"; do
             echo "===== $t ====="
             python tools/discover_stations.py --search "$t" || true

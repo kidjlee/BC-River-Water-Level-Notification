@@ -1,11 +1,8 @@
 """Deterministic synthetic data so the whole pipeline can be tested offline.
 
-`python -m src.main --demo` uses this instead of the network: it fabricates a
-plausible history for each river (so the ML model has something real to learn),
-a live 2-day hourly series (with a daily melt cycle for snow/glacier rivers),
-and a rain past/forecast. The generating process is autoregressive with a
-rain response and a seasonal term, so the ridge model can genuinely fit it —
-this exercises train -> save -> load -> predict -> dashboard end to end.
+`python -m src.main --demo` uses this instead of the network: a live 2-day
+hourly series (with a daily melt cycle for snow/glacier rivers) and a rain
+outlook. No network, no alert send unless you ask for one.
 """
 from __future__ import annotations
 
@@ -48,33 +45,6 @@ def _rng(station: str) -> np.random.Generator:
     return np.random.default_rng(abs(hash(station)) % (2**32))
 
 
-def historical(river: dict, days: int = 1400):
-    """Return (doy_list, values, rain_daily) — a learnable synthetic record."""
-    rng = _rng(river["station"])
-    lo, hi, blown = river["good_low"], river["good_high"], river["blown_out"]
-    base = lo + 0.45 * (hi - lo)
-    scale = (hi - lo)
-    values, rain_daily, doys = [], [], []
-    v = base
-    start = datetime(2021, 1, 1, tzinfo=BC_TZ)
-    for i in range(days):
-        d = start + timedelta(days=i)
-        doy = d.timetuple().tm_yday
-        # seasonal: higher in spring freshet (~day 150), lower late summer
-        seasonal = 0.18 * scale * math.sin(2 * math.pi * (doy - 60) / 365.0)
-        # rain: mostly dry with occasional storms
-        rain = float(max(0.0, rng.gamma(0.35, 12.0) - 3.0))
-        rain_prev = rain_daily[-1] if rain_daily else 0.0
-        # autoregressive recession + rain response (lagged) + seasonal
-        v = base + 0.88 * (v - base) + 0.010 * scale * rain + 0.014 * scale * rain_prev \
-            + seasonal * 0.05 + rng.normal(0, 0.02 * scale)
-        v = max(v, lo * 0.4)
-        values.append(v)
-        rain_daily.append(rain)
-        doys.append(doy)
-    return doys, values, rain_daily
-
-
 def live(river: dict, hours: int = 48) -> StationData:
     """2-day hourly series ending 'now', with a diurnal cycle for melt rivers."""
     rng = _rng(river["station"] + "live")
@@ -100,7 +70,7 @@ def live(river: dict, hours: int = 48) -> StationData:
             readings.append(Reading(ts, level_m=None, discharge_cms=round(max(val, 0.0), 1)))
         else:
             readings.append(Reading(ts, level_m=round(max(val, 0.0), 3), discharge_cms=None))
-    return StationData(station=river["station"], readings=readings)
+    return StationData(station=river["station"], readings=readings, source="demo")
 
 
 def rain_outlook(river: dict) -> RainOutlook:

@@ -20,9 +20,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "tools"))
-from eccc_history import fetch_daily          # noqa: E402
-from src.sources import fetch_station          # noqa: E402
+from src.sources import fetch_station  # noqa: E402
 
 CONFIG = ROOT / "config/rivers.yaml"
 STATIONS_URL = "https://api.weather.gc.ca/collections/hydrometric-stations/items"
